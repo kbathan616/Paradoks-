@@ -15,6 +15,7 @@ var current_record: Array[Vector2] = []
 var current_record_times: Array[float] = []
 var echoes: Array = []
 var won := false
+var paused := false
 var touch_origin := Vector2.ZERO
 var touch_vector := Vector2.ZERO
 var touching := false
@@ -25,6 +26,9 @@ func _ready() -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
+	if paused:
+		queue_redraw()
+		return
 	if won:
 		pulse += delta
 		queue_redraw()
@@ -117,15 +121,40 @@ func _switch_active(pos: Vector2) -> bool:
 			return true
 	return false
 
+func _toggle_pause() -> void:
+	if won:
+		return
+	paused = not paused
+	if paused:
+		touching = false
+		touch_vector = Vector2.ZERO
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE, KEY_P]:
+		_toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if paused:
+		if event is InputEventScreenTouch and event.pressed:
+			_toggle_pause()
+		elif event is InputEventMouseButton and event.pressed:
+			_toggle_pause()
+		elif event is InputEventKey and event.pressed:
+			_toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventScreenTouch:
-		if event.pressed and event.position.x < 360 and event.position.y > 390 and not touching:
+		if event.pressed and event.position.x > 1160 and event.position.y < 110:
+			_toggle_pause()
+		elif event.pressed and event.position.x < 360 and event.position.y > 390 and not touching:
 			touching = true
 			touch_origin = Vector2(150, 560)
 			touch_vector = (event.position - touch_origin).limit_length(75.0) / 75.0
 		elif not event.pressed and touching:
 			touching = false
 			touch_vector = Vector2.ZERO
+	elif event is InputEventMouseButton and event.pressed and event.position.x > 1160 and event.position.y < 110:
+		_toggle_pause()
 	elif event is InputEventScreenDrag and touching:
 		touch_vector = (event.position - touch_origin).limit_length(75.0) / 75.0
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_SPACE:
@@ -146,6 +175,8 @@ func _draw() -> void:
 
 	if won:
 		_draw_victory()
+	elif paused:
+		_draw_pause_overlay()
 
 func _draw_touch_control() -> void:
 	var base := Vector2(150, 560)
@@ -217,6 +248,9 @@ func _draw_hud() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(94, 80), "ZAMAN DÖNGÜSÜ // SEKTÖR 01", HORIZONTAL_ALIGNMENT_LEFT, 400, 12, Color("#6d9db8"))
 	var remaining := maxf(0.0, LOOP_SECONDS - elapsed)
 	draw_string(ThemeDB.fallback_font, Vector2(1080, 57), "%02d:%02d" % [int(remaining) / 60, int(remaining) % 60], HORIZONTAL_ALIGNMENT_RIGHT, 120, 25, Color("#f0f7ff"))
+	draw_rect(Rect2(1192, 35, 48, 48), Color("#18344b"), true, 9)
+	draw_rect(Rect2(1192, 35, 48, 48), Color("#4b91ad"), false, 1, true)
+	draw_string(ThemeDB.fallback_font, Vector2(1206, 67), "Ⅱ", HORIZONTAL_ALIGNMENT_CENTER, 24, 23, Color("#d8f4ff"))
 	draw_rect(Rect2(960, 70, 220, 4), Color("#233e55"))
 	draw_rect(Rect2(960, 70, 220.0 * remaining / LOOP_SECONDS, 4), Color("#50d8ed"))
 	draw_string(ThemeDB.fallback_font, Vector2(94, 674), "HAREKET ET  •  GEÇMİŞİNİ KULLAN  •  İKİ ANAHTARI EŞLEŞTİR", HORIZONTAL_ALIGNMENT_LEFT, 850, 14, Color("#84a8bf"))
@@ -238,3 +272,10 @@ func _draw_victory() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if won and (event is InputEventScreenTouch or event is InputEventMouseButton or (event is InputEventKey and event.pressed)):
 		get_tree().reload_current_scene()
+
+func _draw_pause_overlay() -> void:
+	draw_rect(Rect2(0, 0, 1280, 720), Color(0.01, 0.03, 0.08, 0.78))
+	draw_rect(Rect2(390, 235, 500, 250), Color("#101f35"), true, 18)
+	draw_rect(Rect2(390, 235, 500, 250), Color("#4b91ad"), false, 2, true)
+	draw_string(ThemeDB.fallback_font, Vector2(640, 320), "DURAKLATILDI", HORIZONTAL_ALIGNMENT_CENTER, 420, 32, Color("#d9f4ff"))
+	draw_string(ThemeDB.fallback_font, Vector2(640, 385), "DEVAM ETMEK İÇİN DOKUN VEYA TUŞA BAS", HORIZONTAL_ALIGNMENT_CENTER, 450, 14, Color("#80b5cc"))
