@@ -64,8 +64,13 @@ func _echo_position(echo: Dictionary) -> Vector2:
 	var path: Array = echo["path"]
 	if path.is_empty():
 		return START_POS
-	var index := mini(int(float(echo["time"]) * 60.0), path.size() - 1)
-	return path[index]
+	# Playback is normalized to the recorded duration, so it remains stable
+	# even if the game runs at a different frame rate on another device.
+	var progress := clampf(float(echo["time"]) / LOOP_SECONDS, 0.0, 1.0)
+	var sample := progress * float(path.size() - 1)
+	var index := mini(int(floor(sample)), path.size() - 1)
+	var next_index := mini(index + 1, path.size() - 1)
+	return (path[index] as Vector2).lerp(path[next_index] as Vector2, sample - float(index))
 
 func _all_switches_active() -> bool:
 	var a := player.distance_to(SWITCH_A) < 38
