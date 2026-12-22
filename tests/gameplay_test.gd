@@ -1,0 +1,32 @@
+extends SceneTree
+
+func _initialize() -> void:
+	var packed := load("res://scenes/main.tscn") as PackedScene
+	assert(packed != null, "Main scene must load")
+	var game = packed.instantiate()
+	root.add_child(game)
+
+	game.current_record.append(Vector2(190, 500))
+	game.current_record_times.append(0.0)
+	game.current_record.append(Vector2(290, 500))
+	game.current_record_times.append(5.0)
+	game.elapsed = 5.0
+	game._end_loop()
+	assert(game.echoes.size() == 1, "First loop should create one echo")
+	game.echoes[0]["time"] = 2.5
+	var halfway: Vector2 = game._echo_position(game.echoes[0])
+	assert(halfway.distance_to(Vector2(240, 500)) < 1.0, "Echo should interpolate using recorded timestamps")
+
+	game.current_record.append(Vector2(190, 500))
+	game.current_record_times.append(0.0)
+	game.current_record.append(Vector2(200, 500))
+	game.current_record_times.append(1.0)
+	game.elapsed = 1.0
+	game._end_loop()
+	assert(game.echoes.size() == 2, "Second loop should preserve the previous echo")
+	assert(is_equal_approx(float(game.echoes[0]["time"]), 0.0), "Previous echoes must restart with each loop")
+
+	assert(game._is_blocked(Vector2(634, 200)), "Arena partition must block movement")
+	assert(not game._is_blocked(Vector2(600, 350)), "Open corridor must remain passable")
+	print("PARADOKS gameplay checks passed")
+	quit(0)
