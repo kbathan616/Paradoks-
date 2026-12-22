@@ -8,6 +8,7 @@ const SWITCH_A := Vector2(470, 250)
 const SWITCH_B := Vector2(805, 465)
 const EXIT_POS := Vector2(1080, 180)
 const PLAYER_RADIUS := 15.0
+const END_LOOP_BUTTON := Rect2(1000, 205, 180, 48)
 
 var player := START_POS
 var elapsed := 0.0
@@ -146,6 +147,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed and event.position.x > 1160 and event.position.y < 110:
 			_toggle_pause()
+		elif event.pressed and END_LOOP_BUTTON.has_point(event.position):
+			_end_loop()
+			get_viewport().set_input_as_handled()
 		elif event.pressed and event.position.x < 360 and event.position.y > 390 and not touching:
 			touching = true
 			touch_origin = Vector2(150, 560)
@@ -155,6 +159,9 @@ func _input(event: InputEvent) -> void:
 			touch_vector = Vector2.ZERO
 	elif event is InputEventMouseButton and event.pressed and event.position.x > 1160 and event.position.y < 110:
 		_toggle_pause()
+	elif event is InputEventMouseButton and event.pressed and END_LOOP_BUTTON.has_point(event.position):
+		_end_loop()
+		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag and touching:
 		touch_vector = (event.position - touch_origin).limit_length(75.0) / 75.0
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_SPACE:
@@ -260,6 +267,9 @@ func _draw_hud() -> void:
 	draw_rect(Rect2(930, 115, 250, 72), Color("#28445c"), false, 1, true)
 	draw_string(ThemeDB.fallback_font, Vector2(950, 141), "GÖREV", HORIZONTAL_ALIGNMENT_LEFT, 180, 12, Color("#6e9cb8"))
 	draw_string(ThemeDB.fallback_font, Vector2(950, 166), "Yankılarınla iki anahtarı eşleştir", HORIZONTAL_ALIGNMENT_LEFT, 220, 13, Color("#d6e9f5"))
+	draw_rect(END_LOOP_BUTTON, Color("#12344a"), true)
+	draw_rect(END_LOOP_BUTTON, Color("#3b9dbd"), false, 1.5, true)
+	draw_string(ThemeDB.fallback_font, END_LOOP_BUTTON.position + Vector2(22, 30), "DÖNGÜYÜ BİTİR", HORIZONTAL_ALIGNMENT_LEFT, 150, 14, Color("#bdefff"))
 
 func _draw_victory() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color(0.01, 0.03, 0.08, 0.82))
