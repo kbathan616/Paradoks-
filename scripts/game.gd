@@ -9,6 +9,7 @@ const SWITCH_B := Vector2(805, 465)
 const EXIT_POS := Vector2(1080, 180)
 const PLAYER_RADIUS := 15.0
 const END_LOOP_BUTTON := Rect2(1000, 205, 180, 48)
+const START_BUTTON := Rect2(470, 485, 340, 72)
 
 var player := START_POS
 var elapsed := 0.0
@@ -17,6 +18,7 @@ var current_record_times: Array[float] = []
 var echoes: Array = []
 var won := false
 var paused := false
+var started := false
 var touch_origin := Vector2.ZERO
 var touch_vector := Vector2.ZERO
 var touching := false
@@ -27,6 +29,10 @@ func _ready() -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
+	if not started:
+		pulse += delta
+		queue_redraw()
+		return
 	if paused:
 		queue_redraw()
 		return
@@ -130,7 +136,28 @@ func _toggle_pause() -> void:
 		touching = false
 		touch_vector = Vector2.ZERO
 
+func _start_game() -> void:
+	started = true
+	elapsed = 0.0
+	player = START_POS
+	current_record.clear()
+	current_record_times.clear()
+	echoes.clear()
+	paused = false
+	won = false
+
 func _input(event: InputEvent) -> void:
+	if not started:
+		if event is InputEventScreenTouch and event.pressed and START_BUTTON.has_point(event.position):
+			_start_game()
+			get_viewport().set_input_as_handled()
+		elif event is InputEventMouseButton and event.pressed and START_BUTTON.has_point(event.position):
+			_start_game()
+			get_viewport().set_input_as_handled()
+		elif event is InputEventKey and event.pressed and event.keycode in [KEY_ENTER, KEY_SPACE]:
+			_start_game()
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE, KEY_P]:
 		_toggle_pause()
 		get_viewport().set_input_as_handled()
@@ -169,6 +196,9 @@ func _input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	_draw_backdrop()
+	if not started:
+		_draw_title_screen()
+		return
 	_draw_arena()
 	_draw_switch(SWITCH_A, "01", _switch_active(SWITCH_A))
 	_draw_switch(SWITCH_B, "02", _switch_active(SWITCH_B))
@@ -184,6 +214,22 @@ func _draw() -> void:
 		_draw_victory()
 	elif paused:
 		_draw_pause_overlay()
+
+func _draw_title_screen() -> void:
+	draw_circle(Vector2(640, 285), 210 + sin(pulse * 1.2) * 7.0, Color(0.12, 0.55, 0.78, 0.035))
+	draw_arc(Vector2(640, 285), 178, pulse * 0.08, pulse * 0.08 + TAU * 0.82, 96, Color(0.24, 0.78, 0.96, 0.30), 2.0)
+	draw_arc(Vector2(640, 285), 194, -pulse * 0.05, -pulse * 0.05 + TAU * 0.66, 96, Color(0.62, 0.43, 0.98, 0.22), 1.5)
+	draw_string(ThemeDB.fallback_font, Vector2(640, 215), "P A R A D O K S", HORIZONTAL_ALIGNMENT_CENTER, 700, 48, Color("#e2f8ff"))
+	draw_string(ThemeDB.fallback_font, Vector2(640, 260), "GEÇMİŞİN, GELECEĞİNİ DEĞİŞTİREBİLİR", HORIZONTAL_ALIGNMENT_CENTER, 700, 14, Color("#79b8d2"))
+	draw_rect(Rect2(360, 305, 560, 112), Color("#0c1b30", 0.88), true)
+	draw_rect(Rect2(360, 305, 560, 112), Color("#315c79", 0.75), false, 1.5, true)
+	draw_string(ThemeDB.fallback_font, Vector2(640, 345), "60 SANİYELİK ZAMAN DÖNGÜLERİ", HORIZONTAL_ALIGNMENT_CENTER, 520, 17, Color("#d6f2ff"))
+	draw_string(ThemeDB.fallback_font, Vector2(640, 378), "Hareketlerini kaydet. Yankılarınla iki enerji anahtarını etkinleştir.", HORIZONTAL_ALIGNMENT_CENTER, 530, 13, Color("#91b4c9"))
+	draw_rect(START_BUTTON, Color("#123e55"), true)
+	draw_rect(START_BUTTON, Color("#58d8ef"), false, 2.0, true)
+	draw_string(ThemeDB.fallback_font, Vector2(640, 529), "OYUNA BAŞLA", HORIZONTAL_ALIGNMENT_CENTER, 300, 22, Color("#e5fbff"))
+	draw_string(ThemeDB.fallback_font, Vector2(640, 595), "DOKUN  •  ENTER", HORIZONTAL_ALIGNMENT_CENTER, 260, 12, Color("#719eb7"))
+	draw_string(ThemeDB.fallback_font, Vector2(640, 670), "BİR PARADOKS STÜDYOSU DENEYİMİ", HORIZONTAL_ALIGNMENT_CENTER, 500, 11, Color("#45647b"))
 
 func _draw_touch_control() -> void:
 	var base := Vector2(150, 560)
