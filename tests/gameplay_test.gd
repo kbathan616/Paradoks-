@@ -28,5 +28,20 @@ func _initialize() -> void:
 
 	assert(game._is_blocked(Vector2(634, 200)), "Arena partition must block movement")
 	assert(not game._is_blocked(Vector2(600, 350)), "Open corridor must remain passable")
+	# Echo history must remain bounded to avoid unbounded memory growth.
+	for loop_index in range(5):
+		game.current_record.clear()
+		game.current_record_times.clear()
+		game.current_record.append(Vector2(190 + loop_index, 500))
+		game.current_record_times.append(0.0)
+		game.elapsed = 0.5
+		game._end_loop()
+	assert(game.echoes.size() == 3, "Only the three most recent echoes should be retained")
+
+	game._toggle_pause()
+	assert(game.paused, "Pause action should pause the game")
+	game._toggle_pause()
+	assert(not game.paused, "Pause action should resume the game")
+
 	print("PARADOKS gameplay checks passed")
 	quit(0)
