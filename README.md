@@ -1,22 +1,26 @@
 # PARADOKS
 
-**Tür:** Bilim kurgu / bulmaca / zaman döngüsü  
-**Hedef platform:** Android  
-**Motor:** Godot 4
+**Bilim kurgu • Zaman döngüsü • Bulmaca**  
+Godot 4 ile geliştirilen, Android hedefli atmosferik bir bulmaca prototipi.
 
-## Oyun fikri
+![PARADOKS logo](assets/paradoks_logo.svg)
 
-Oyuncu, 60 saniyelik zaman döngülerinde hareket eder. Her döngünün sonunda önceki döngüdeki hareketleri kaydedilmiş bir kopya aynı hareketleri tekrarlar. Oyuncu, kendi geçmiş kopyalarıyla birlikte düğmelere basarak, kapıları açarak ve çevresel bulmacaları çözerek ilerler.
+## Oynanış
+- 60 saniyelik döngülerde hareket et.
+- Döngü bitince önceki hareketlerin bir yankı olarak tekrar oynatılır.
+- Sen ve yankıların iki enerji anahtarını aynı anda etkinleştirin.
+- Çıkış kapısına ulaşarak bölümü tamamla.
 
-## İlk prototip hedefleri
+## Kontroller
+- Bilgisayar: WASD veya ok tuşları.
+- Döngüyü erken bitir: Boşluk.
+- Dokunmatik ekran: Sol alt bölgede parmağını sürükleyerek hareket et.
 
-- Oyuncu hareketi ve dokunmatik kontroller
-- 60 saniyelik zamanlayıcı
-- Oyuncu hareketlerinin kaydedilmesi
-- Önceki döngülerin hayalet/kopya olarak tekrar oynatılması
-- Birden fazla düğmeyle açılan kapı bulmacası
-- Android ekranlarına uyumlu arayüz
+## Görsel kimlik
+Özgün logo ve arena arka planı SVG olarak `assets/` klasöründedir. Oyun içi arena, neon enerji anahtarları ve zaman yankıları Godot çizim komutlarıyla üretilir.
 
-## Geliştirme durumu
+## Çalıştırma
+Godot 4.2 veya üzeri ile projeyi içe aktar ve F5 ile çalıştır.
 
-İlk prototip hazırlanıyor. Bu depo oyun tasarımını ve Godot proje dosyalarını barındıracaktır.
+## Durum
+Prototip geliştirme aşamasında. Zaman döngüsü, yankı kaydı/oynatımı, iki anahtarlı hedef, dokunmatik hareket ve ilk görsel varlıklar depoda. Android APK/AAB derlemesi ve gerçek cihaz testi henüz doğrulanmamıştır.
