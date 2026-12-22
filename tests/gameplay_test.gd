@@ -5,6 +5,9 @@ func _initialize() -> void:
 	assert(packed != null, "Main scene must load")
 	var game = packed.instantiate()
 	root.add_child(game)
+	assert(not game.started, "Game should open on the title screen")
+	game._start_game()
+	assert(game.started, "Start action should enter the game")
 
 	game.current_record.append(Vector2(190, 500))
 	game.current_record_times.append(0.0)
