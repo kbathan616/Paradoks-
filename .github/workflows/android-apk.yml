@@ -21,6 +21,10 @@ jobs:
           cp /root/.config/godot/editor_settings-4.4.tres "$HOME/.config/godot/editor_settings-4.4.tres"
           test -f "$HOME/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"
           test -f "$HOME/.config/godot/editor_settings-4.4.tres"
+          echo "Android toolchain settings:"
+          grep -niE 'android|sdk|java|export' "$HOME/.config/godot/editor_settings-4.4.tres" | sed -E 's/(password|token|key)=.*/\\1=[REDACTED]/I' || true
+          echo "SDK directories:"
+          ls -ld /root/android-sdk /opt/android-sdk /usr/lib/jvm/* "$ANDROID_HOME" "$ANDROID_SDK_ROOT" 2>/dev/null || true
 
       - name: Verify Godot project
         run: godot --headless --editor --path . --quit
