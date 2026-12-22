@@ -23,5 +23,8 @@ jobs:
       - name: Import and parse project
         run: godot --headless --editor --path . --quit
 
+      - name: Run gameplay logic tests
+        run: godot --headless --path . --script res://tests/gameplay_test.gd
+
       - name: Run main scene smoke test
         run: timeout 20s godot --headless --path . --quit-after 3
