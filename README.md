@@ -15,7 +15,7 @@ Godot 4 ile geliştirilen, Android hedefli atmosferik bir bulmaca prototipi.
 
 ## Kontroller
 - Bilgisayar: WASD veya ok tuşları.
-- Döngüyü erken bitir: Boşluk.
+- Döngüyü erken bitir: Boşluk veya ekrandaki **DÖNGÜYÜ BİTİR** düğmesi.
 - Duraklat / devam et: Escape veya P; mobilde sağ üstteki duraklatma simgesi.
 - Dokunmatik ekran: Sol alttaki sabit sanal joystick'i sürükleyerek hareket et.
 
