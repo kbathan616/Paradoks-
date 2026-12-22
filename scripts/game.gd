@@ -12,6 +12,7 @@ const PLAYER_RADIUS := 15.0
 var player := START_POS
 var elapsed := 0.0
 var current_record: Array[Vector2] = []
+var current_record_times: Array[float] = []
 var echoes: Array = []
 var won := false
 var touch_origin := Vector2.ZERO
@@ -34,9 +35,15 @@ func _process(delta: float) -> void:
 	if touching:
 		direction = touch_vector
 	if direction.length() > 0.08:
-		var next_pos := player + direction.normalized() * PLAYER_SPEED * delta
-		player = _clamp_to_world(next_pos)
+		var motion := direction.normalized() * PLAYER_SPEED * delta
+		var candidate_x := _clamp_to_world(player + Vector2(motion.x, 0.0))
+		if not _is_blocked(candidate_x):
+			player.x = candidate_x.x
+		var candidate_y := _clamp_to_world(player + Vector2(0.0, motion.y))
+		if not _is_blocked(candidate_y):
+			player.y = candidate_y.y
 	current_record.append(player)
+	current_record_times.append(elapsed)
 	for echo in echoes:
 		echo["time"] = minf(float(echo["time"]) + delta, LOOP_SECONDS)
 	if _all_switches_active() and player.distance_to(EXIT_POS) < 42:
@@ -47,29 +54,51 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _clamp_to_world(p: Vector2) -> Vector2:
-	return Vector2(clampf(p.x, WORLD.position.x + 24, WORLD.end.x - 24), clampf(p.y, WORLD.position.y + 24, WORLD.end.y - 24))
+	return Vector2(clampf(p.x, WORLD.position.x + PLAYER_RADIUS, WORLD.end.x - PLAYER_RADIUS), clampf(p.y, WORLD.position.y + PLAYER_RADIUS, WORLD.end.y - PLAYER_RADIUS))
+
+func _is_blocked(p: Vector2) -> bool:
+	var barriers: Array[Rect2] = [
+		Rect2(625, 105, 18, 205),
+		Rect2(330, 395, 18, 240)
+	]
+	for barrier in barriers:
+		var nearest := Vector2(clampf(p.x, barrier.position.x, barrier.end.x), clampf(p.y, barrier.position.y, barrier.end.y))
+		if p.distance_to(nearest) < PLAYER_RADIUS + 1.0:
+			return true
+	return false
 
 func _end_loop() -> void:
 	if current_record.size() > 1:
-		recordings.append(current_record.duplicate())
-		echoes.append({"path": current_record.duplicate(), "time": 0.0})
+		echoes.append({
+			"path": current_record.duplicate(),
+			"times": current_record_times.duplicate(),
+			"duration": maxf(elapsed, 0.05),
+			"time": 0.0
+		})
 		if echoes.size() > 3:
 			echoes.pop_front()
+	for echo in echoes:
+		echo["time"] = 0.0
 	current_record.clear()
+	current_record_times.clear()
 	player = START_POS
 	elapsed = 0.0
 
 func _echo_position(echo: Dictionary) -> Vector2:
 	var path: Array = echo["path"]
+	var times: Array = echo["times"]
 	if path.is_empty():
 		return START_POS
-	# Playback is normalized to the recorded duration, so it remains stable
-	# even if the game runs at a different frame rate on another device.
-	var progress := clampf(float(echo["time"]) / LOOP_SECONDS, 0.0, 1.0)
-	var sample := progress * float(path.size() - 1)
-	var index := mini(int(floor(sample)), path.size() - 1)
-	var next_index := mini(index + 1, path.size() - 1)
-	return (path[index] as Vector2).lerp(path[next_index] as Vector2, sample - float(index))
+	var playback_time := minf(float(echo["time"]), float(echo["duration"]))
+	if playback_time <= float(times[0]):
+		return path[0]
+	for i in range(times.size() - 1):
+		var t0 := float(times[i])
+		var t1 := float(times[i + 1])
+		if playback_time <= t1:
+			var blend := inverse_lerp(t0, t1, playback_time)
+			return (path[i] as Vector2).lerp(path[i + 1] as Vector2, blend)
+	return path[path.size() - 1]
 
 func _all_switches_active() -> bool:
 	var a := player.distance_to(SWITCH_A) < 38
