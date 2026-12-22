@@ -199,7 +199,7 @@ func _draw_backdrop() -> void:
 		draw_circle(Vector2(x, y), 1.3, Color(0.3, 0.75, 1.0, 0.35))
 
 func _draw_arena() -> void:
-	draw_rect(WORLD, Color("#101d32"), true, 18)
+	draw_rect(WORLD, Color("#101d32"), true)
 	draw_rect(WORLD, Color("#28516b"), false, 2, true)
 	for x in range(120, 1180, 55):
 		for y in range(135, 620, 55):
@@ -248,7 +248,7 @@ func _draw_hud() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(94, 80), "ZAMAN DÖNGÜSÜ // SEKTÖR 01", HORIZONTAL_ALIGNMENT_LEFT, 400, 12, Color("#6d9db8"))
 	var remaining := maxf(0.0, LOOP_SECONDS - elapsed)
 	draw_string(ThemeDB.fallback_font, Vector2(1080, 57), "%02d:%02d" % [int(remaining) / 60, int(remaining) % 60], HORIZONTAL_ALIGNMENT_RIGHT, 120, 25, Color("#f0f7ff"))
-	draw_rect(Rect2(1192, 35, 48, 48), Color("#18344b"), true, 9)
+	draw_rect(Rect2(1192, 35, 48, 48), Color("#18344b"), true)
 	draw_rect(Rect2(1192, 35, 48, 48), Color("#4b91ad"), false, 1, true)
 	draw_string(ThemeDB.fallback_font, Vector2(1206, 67), "Ⅱ", HORIZONTAL_ALIGNMENT_CENTER, 24, 23, Color("#d8f4ff"))
 	draw_rect(Rect2(960, 70, 220, 4), Color("#233e55"))
@@ -256,14 +256,14 @@ func _draw_hud() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(94, 674), "HAREKET ET  •  GEÇMİŞİNİ KULLAN  •  İKİ ANAHTARI EŞLEŞTİR", HORIZONTAL_ALIGNMENT_LEFT, 850, 14, Color("#84a8bf"))
 	draw_string(ThemeDB.fallback_font, Vector2(1180, 674), "DÖNGÜ %d/4" % mini(echoes.size() + 1, 4), HORIZONTAL_ALIGNMENT_RIGHT, 180, 14, Color("#b69aff"))
 	# Objective panel
-	draw_rect(Rect2(930, 115, 250, 72), Color("#0b1728", 0.9), true, 8)
+	draw_rect(Rect2(930, 115, 250, 72), Color("#0b1728", 0.9), true)
 	draw_rect(Rect2(930, 115, 250, 72), Color("#28445c"), false, 1, true)
 	draw_string(ThemeDB.fallback_font, Vector2(950, 141), "GÖREV", HORIZONTAL_ALIGNMENT_LEFT, 180, 12, Color("#6e9cb8"))
 	draw_string(ThemeDB.fallback_font, Vector2(950, 166), "Yankılarınla iki anahtarı eşleştir", HORIZONTAL_ALIGNMENT_LEFT, 220, 13, Color("#d6e9f5"))
 
 func _draw_victory() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color(0.01, 0.03, 0.08, 0.82))
-	draw_rect(Rect2(310, 220, 660, 280), Color("#101f35"), true, 18)
+	draw_rect(Rect2(310, 220, 660, 280), Color("#101f35"), true)
 	draw_rect(Rect2(310, 220, 660, 280), Color("#5ce8d0"), false, 2, true)
 	draw_string(ThemeDB.fallback_font, Vector2(640, 305), "ZAMAN KIRILDI", HORIZONTAL_ALIGNMENT_CENTER, 500, 34, Color("#d9fff7"))
 	draw_string(ThemeDB.fallback_font, Vector2(640, 360), "Geçmişinle birlikte imkânsızı başardın.", HORIZONTAL_ALIGNMENT_CENTER, 560, 17, Color("#9bbbd0"))
@@ -275,7 +275,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _draw_pause_overlay() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color(0.01, 0.03, 0.08, 0.78))
-	draw_rect(Rect2(390, 235, 500, 250), Color("#101f35"), true, 18)
+	draw_rect(Rect2(390, 235, 500, 250), Color("#101f35"), true)
 	draw_rect(Rect2(390, 235, 500, 250), Color("#4b91ad"), false, 2, true)
 	draw_string(ThemeDB.fallback_font, Vector2(640, 320), "DURAKLATILDI", HORIZONTAL_ALIGNMENT_CENTER, 420, 32, Color("#d9f4ff"))
 	draw_string(ThemeDB.fallback_font, Vector2(640, 385), "DEVAM ETMEK İÇİN DOKUN VEYA TUŞA BAS", HORIZONTAL_ALIGNMENT_CENTER, 450, 14, Color("#80b5cc"))
