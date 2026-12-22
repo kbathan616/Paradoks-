@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7df7ff"/><stop offset=".48" stop-color="#5b9cff"/><stop offset="1" stop-color="#b38aff"/></linearGradient><filter id="glow"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<rect width="1200" height="360" rx="28" fill="#081426"/><path d="M50 280H1150M50 80H1150" stroke="#21445e" stroke-width="2" opacity=".7"/>
+<g fill="none" stroke="url(#g)" stroke-width="5" filter="url(#glow)"><path d="M120 180h120l50-70h80l50 70h120"/><circle cx="410" cy="180" r="68"/><path d="M360 180h100M410 130v100"/></g>
+<text x="610" y="190" fill="#e7f7ff" font-family="Arial,sans-serif" font-size="104" font-weight="700" letter-spacing="15">PARADOKS</text>
+<text x="620" y="245" fill="#75a9c7" font-family="Arial,sans-serif" font-size="25" letter-spacing="8">TIME IS YOUR WEAPON</text></svg>
