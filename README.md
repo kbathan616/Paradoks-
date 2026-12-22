@@ -6,7 +6,9 @@ Godot 4 ile geliştirilen, Android hedefli atmosferik bir bulmaca prototipi.
 ![PARADOKS logo](assets/paradoks_logo.svg)
 
 ## Oynanış
-- 60 saniyelik döngülerde hareket et.
+- 60 saniyelik döngülerde hareket et; istersen Boşluk ile döngüyü erken bitir.
+- Önceki döngülerdeki yankılar, her yeni döngüde baştan seninle birlikte hareket eder.
+- Koyu mimari bariyerler fiziksel engeldir; koridorlardan dolaş.
 - Döngü bitince önceki hareketlerin bir yankı olarak tekrar oynatılır.
 - Sen ve yankıların iki enerji anahtarını aynı anda etkinleştirin.
 - Çıkış kapısına ulaşarak bölümü tamamla.
@@ -14,7 +16,7 @@ Godot 4 ile geliştirilen, Android hedefli atmosferik bir bulmaca prototipi.
 ## Kontroller
 - Bilgisayar: WASD veya ok tuşları.
 - Döngüyü erken bitir: Boşluk.
-- Dokunmatik ekran: Sol alt bölgede parmağını sürükleyerek hareket et.
+- Dokunmatik ekran: Sol alttaki sabit sanal joystick'i sürükleyerek hareket et.
 
 ## Görsel kimlik
 Özgün logo ve arena arka planı SVG olarak `assets/` klasöründedir. Oyun içi arena, neon enerji anahtarları ve zaman yankıları Godot çizim komutlarıyla üretilir.
@@ -23,4 +25,4 @@ Godot 4 ile geliştirilen, Android hedefli atmosferik bir bulmaca prototipi.
 Godot 4.2 veya üzeri ile projeyi içe aktar ve F5 ile çalıştır.
 
 ## Durum
-Prototip geliştirme aşamasında. Zaman döngüsü, yankı kaydı/oynatımı, iki anahtarlı hedef, dokunmatik hareket ve ilk görsel varlıklar depoda. Android APK/AAB derlemesi ve gerçek cihaz testi henüz doğrulanmamıştır.
+Prototip geliştirme aşamasında. Zaman döngüsü, zaman damgalı yankı kaydı/oynatımı, tekrar eden yankılar, bariyer çarpışmaları, iki anahtarlı hedef, sabit dokunmatik joystick ve ilk görsel varlıklar depoda. Godot headless kontrolü ve oyun mantığı regresyon testleri GitHub Actions üzerinde çalıştırılır. Android APK/AAB derlemesi ve gerçek cihaz testi henüz doğrulanmamıştır.
