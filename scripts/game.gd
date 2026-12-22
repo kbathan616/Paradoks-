@@ -11,7 +11,6 @@ const PLAYER_RADIUS := 15.0
 
 var player := START_POS
 var elapsed := 0.0
-var recordings: Array = []
 var current_record: Array[Vector2] = []
 var echoes: Array = []
 var won := false
@@ -91,11 +90,11 @@ func _switch_active(pos: Vector2) -> bool:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.pressed and event.position.x < 420 and event.position.y > 360:
+		if event.pressed and event.position.x < 360 and event.position.y > 390 and not touching:
 			touching = true
-			touch_origin = event.position
-			touch_vector = Vector2.ZERO
-		elif not event.pressed:
+			touch_origin = Vector2(150, 560)
+			touch_vector = (event.position - touch_origin).limit_length(75.0) / 75.0
+		elif not event.pressed and touching:
 			touching = false
 			touch_vector = Vector2.ZERO
 	elif event is InputEventScreenDrag and touching:
@@ -114,12 +113,17 @@ func _draw() -> void:
 		_draw_echo(p, i)
 	_draw_player()
 	_draw_hud()
-	if touching:
-		draw_circle(touch_origin, 43, Color(0.25, 0.8, 1.0, 0.13))
-		draw_arc(touch_origin, 43, 0, TAU, 48, Color(0.35, 0.85, 1.0, 0.55), 2.0)
-		draw_circle(touch_origin + touch_vector * 35, 17, Color(0.55, 0.92, 1.0, 0.7))
+	_draw_touch_control()
+
 	if won:
 		_draw_victory()
+
+func _draw_touch_control() -> void:
+	var base := Vector2(150, 560)
+	draw_circle(base, 54, Color(0.18, 0.55, 0.78, 0.10))
+	draw_arc(base, 48, 0, TAU, 56, Color(0.35, 0.75, 0.95, 0.30), 2.0)
+	draw_circle(base + touch_vector * 34 if touching else base, 19, Color(0.45, 0.82, 1.0, 0.48))
+	draw_string(ThemeDB.fallback_font, Vector2(105, 635), "HAREKET", HORIZONTAL_ALIGNMENT_LEFT, 100, 11, Color("#6d9db8"))
 
 func _draw_backdrop() -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(1280, 720)), Color("#080d1d"))
@@ -187,12 +191,12 @@ func _draw_hud() -> void:
 	draw_rect(Rect2(960, 70, 220, 4), Color("#233e55"))
 	draw_rect(Rect2(960, 70, 220.0 * remaining / LOOP_SECONDS, 4), Color("#50d8ed"))
 	draw_string(ThemeDB.fallback_font, Vector2(94, 674), "HAREKET ET  •  GEÇMİŞİNİ KULLAN  •  İKİ ANAHTARI EŞLEŞTİR", HORIZONTAL_ALIGNMENT_LEFT, 850, 14, Color("#84a8bf"))
-	draw_string(ThemeDB.fallback_font, Vector2(1180, 674), "DÖNGÜ %d/4" % (echoes.size() + 1), HORIZONTAL_ALIGNMENT_RIGHT, 180, 14, Color("#b69aff"))
+	draw_string(ThemeDB.fallback_font, Vector2(1180, 674), "DÖNGÜ %d/4" % mini(echoes.size() + 1, 4), HORIZONTAL_ALIGNMENT_RIGHT, 180, 14, Color("#b69aff"))
 	# Objective panel
 	draw_rect(Rect2(930, 115, 250, 72), Color("#0b1728", 0.9), true, 8)
 	draw_rect(Rect2(930, 115, 250, 72), Color("#28445c"), false, 1, true)
 	draw_string(ThemeDB.fallback_font, Vector2(950, 141), "GÖREV", HORIZONTAL_ALIGNMENT_LEFT, 180, 12, Color("#6e9cb8"))
-	draw_string(ThemeDB.fallback_font, Vector2(950, 166), "İki anahtarı aynı anda etkinleştir", HORIZONTAL_ALIGNMENT_LEFT, 220, 13, Color("#d6e9f5"))
+	draw_string(ThemeDB.fallback_font, Vector2(950, 166), "Yankılarınla iki anahtarı eşleştir", HORIZONTAL_ALIGNMENT_LEFT, 220, 13, Color("#d6e9f5"))
 
 func _draw_victory() -> void:
 	draw_rect(Rect2(0, 0, 1280, 720), Color(0.01, 0.03, 0.08, 0.82))
