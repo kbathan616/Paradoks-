@@ -1,5 +1,5 @@
 """PARADOKS: personal, authenticated agent workspace. Python standard library only."""
-import base64, hmac, html, json, os, platform, secrets, sqlite3, threading, time, urllib.parse, urllib.request
+import base64, hmac, html, json, os, platform, re, secrets, sqlite3, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -44,13 +44,13 @@ def json_request(url, payload=None, timeout=20):
 def wiki(params, lang="tr"):
     return json_request("https://" + lang + ".wikipedia.org/w/api.php?" + urllib.parse.urlencode({"format":"json","formatversion":2,**params}))
 
-def execute(kind, prompt):
+def execute(kind, prompt, description=""):
     if kind == "terminal":
         return f"Platform: {platform.system()}\nPython: {platform.python_version()}\nUygulama: PARADOKS\nVeritabanı: SQLite\nModel: {'Ollama yapılandırıldı' if MODEL else 'Bağlı değil'}\nBu ajan kabuk komutu veya dış sistem işlemi yürütmez."
     if kind == "research":
         data = wiki({"action":"query","list":"search","srsearch":prompt,"srlimit":5})
         rows = data.get("query",{}).get("search",[])
-        return "\n\n".join(x["title"]+"\nhttps://tr.wikipedia.org/?curid="+str(x["pageid"]) for x in rows) or "Sonuç bulunamadı."
+        return "\n\n".join(x["title"]+"\n"+html.unescape(re.sub(r"<[^>]*>","",x.get("snippet","")))+"\nhttps://tr.wikipedia.org/?curid="+str(x["pageid"]) for x in rows) or "Sonuç bulunamadı."
     if kind == "browser":
         u = urllib.parse.urlsplit(prompt.strip())
         if u.scheme != "https" or u.netloc not in ("tr.wikipedia.org","en.wikipedia.org") or not u.path.startswith("/wiki/") or u.query or u.fragment:
@@ -64,12 +64,12 @@ def execute(kind, prompt):
     if not MODEL:
         raise ValueError("Model bağlı değil. Sunucuda OLLAMA_MODEL ayarlanmalı.")
     system = "You are a helpful personal productivity assistant. Provide only text drafts for legitimate tasks. Do not claim to have executed any tool, command, or external action. Refuse harmful or unauthorized activity. Respond in Turkish unless asked otherwise."
-    data = json_request("http://127.0.0.1:11434/api/chat",{"model":MODEL,"stream":False,"messages":[{"role":"system","content":system},{"role":"user","content":prompt}]},timeout=90)
+    data = json_request("http://127.0.0.1:11434/api/chat",{"model":MODEL,"stream":False,"messages":[{"role":"system","content":system},{"role":"user","content":("Ajan açıklaması: "+description+"\nGörev: "+prompt) if description else prompt}],"options":{"num_ctx":2048,"num_predict":512}},timeout=120)
     return data["message"]["content"][:30000]
 
-def run_task(task_id, kind, prompt):
+def run_task(task_id, kind, prompt, description=""):
     try:
-        result, status = execute(kind,prompt), "done"
+        result, status = execute(kind,prompt,description), "done"
     except Exception as e:
         result, status = ("İşlem tamamlanamadı: "+str(e))[:600], "error"
     with db() as c:
@@ -135,7 +135,7 @@ class Handler(BaseHTTPRequestHandler):
                     if c.execute("SELECT COUNT(*) FROM tasks WHERE status='running'").fetchone()[0]>=2: raise ValueError("İki görev zaten çalışıyor.")
                     task_id=c.execute("INSERT INTO tasks(agent,prompt,status,result,created) VALUES(?,?,'running','',?)",(agent["name"],prompt,int(time.time()))).lastrowid
                     c.commit()
-                    threading.Thread(target=run_task,args=(task_id,agent["kind"],prompt),daemon=True).start()
+                    threading.Thread(target=run_task,args=(task_id,agent["kind"],prompt,agent["description"]),daemon=True).start()
                 else: return self.respond(404,{"error":"Bulunamadı."})
             self.respond(200,{"ok":True})
         except (ValueError,TypeError,KeyError,sqlite3.Error) as e:
