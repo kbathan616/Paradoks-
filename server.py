@@ -3,6 +3,7 @@ import base64, hmac, html, json, os, platform, re, secrets, sqlite3, threading, 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from pathlib import Path
+import manager
 
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.environ.get("PARADOKS_DB", str(ROOT / "data.sqlite3")))
@@ -51,6 +52,7 @@ def init():
         if not c.execute("SELECT 1 FROM metadata WHERE key='initialized'").fetchone():
             c.executemany("INSERT INTO agents(name,kind,description) VALUES(?,?,?)", AGENTS)
             c.execute("INSERT INTO metadata VALUES('initialized')")
+        manager.init(c)
         c.execute("UPDATE tasks SET status='error',result='Sunucu yeniden başlatıldı.' WHERE status='running'")
 
 def json_request(url, payload=None, timeout=20):
@@ -65,6 +67,12 @@ def wiki(params, lang="tr"):
     return json_request("https://" + lang + ".wikipedia.org/w/api.php?" + urllib.parse.urlencode({"format":"json","formatversion":2,**params}))
 
 def execute(kind, prompt, description=""):
+    if kind == "manager":
+        return manager.run(db,execute,MODEL,ROOT,prompt)
+    if kind in manager.CATALOG:
+        with db() as c:
+            if not manager.allowed(c,kind): raise ValueError("Araç etkin değil.")
+        return manager.use_tool(kind,prompt)
     if kind == "terminal":
         return f"Platform: {platform.system()}\nPython: {platform.python_version()}\nUygulama: PARADOKS\nVeritabanı: SQLite\nModel: {'Ollama yapılandırıldı' if MODEL else 'Bağlı değil'}\nBu ajan kabuk komutu veya dış sistem işlemi yürütmez."
     if kind == "research":
@@ -159,7 +167,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.auth(): return
         if path=="/api/state":
             with db() as c:
-                return self.respond(200,{"agents":[dict(x) for x in c.execute("SELECT * FROM agents ORDER BY id")],"tasks":[dict(x) for x in c.execute("SELECT * FROM tasks ORDER BY id DESC LIMIT 100")],"model":MODEL or None})
+                return self.respond(200,{"agents":[dict(x) for x in c.execute("SELECT * FROM agents ORDER BY id")],"tasks":[dict(x) for x in c.execute("SELECT * FROM tasks ORDER BY id DESC LIMIT 100")],"model":MODEL or None,"manager":manager.status(c)})
         self.respond(404,{"error":"Bulunamadı."})
     def do_POST(self):
         if urllib.parse.urlsplit(self.path).path=="/login": return self.login()
@@ -175,13 +183,23 @@ class Handler(BaseHTTPRequestHandler):
             with db() as c:
                 if path=="/api/agents":
                     name=str(body.get("name","")).strip(); kind=body.get("kind"); desc=str(body.get("description","")).strip()
-                    if not name or len(name)>60 or kind not in TYPES or len(desc)>500: raise ValueError("Ajan bilgileri geçersiz.")
+                    if not name or len(name)>60 or not manager.allowed(c,kind) or len(desc)>500: raise ValueError("Ajan bilgileri geçersiz.")
                     if body.get("id"):
-                        c.execute("UPDATE agents SET name=?,kind=?,description=? WHERE id=?",(name,kind,desc,int(body["id"])))
+                        c.execute("UPDATE agents SET name=?,kind=?,description=? WHERE id=? AND kind!='manager'",(name,kind,desc,int(body["id"])))
                     else:
                         c.execute("INSERT INTO agents(name,kind,description) VALUES(?,?,?)",(name,kind,desc))
                 elif path=="/api/agents/delete":
-                    c.execute("DELETE FROM agents WHERE id=?",(int(body["id"]),))
+                    c.execute("DELETE FROM agents WHERE id=? AND kind!='manager'",(int(body["id"]),))
+                elif path=="/api/manager/tool":
+                    manager.acquire(c,body["kind"])
+                elif path=="/api/manager/rollback":
+                    manager.rollback(c,body["id"])
+                elif path=="/api/manager/auto":
+                    c.execute("UPDATE manager_settings SET value=? WHERE key='auto'",("1" if body.get("enabled") is True else "0",))
+                elif path=="/api/manager/note":
+                    note=str(body.get("note","")).strip()
+                    if not note or len(note)>2000: raise ValueError("Not gerekli (en çok 2000 karakter).")
+                    manager.remember(c,"not",note)
                 elif path=="/api/tasks":
                     agent=c.execute("SELECT * FROM agents WHERE id=?",(int(body["agent"]),)).fetchone()
                     prompt=str(body.get("prompt","")).strip()
@@ -196,8 +214,19 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,TypeError,KeyError,sqlite3.Error) as e:
             self.respond(400,{"error":str(e)[:300]})
 
+def auto_audit():
+    while True:
+        time.sleep(1800)
+        try:
+            with db() as c:
+                if c.execute("SELECT value FROM manager_settings WHERE key='auto'").fetchone()[0]=="1":
+                    manager.audit(c)
+        except sqlite3.Error:
+            pass
+
 if __name__=="__main__":
     init()
+    threading.Thread(target=auto_audit,daemon=True).start()
     if not os.environ.get("PARADOKS_PASSWORD"):
         print("Kullanıcı: admin | Geçici parola:",PASSWORD,flush=True)
     port=int(os.environ.get("PORT","8000"))
