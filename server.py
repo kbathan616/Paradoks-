@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from pathlib import Path
 import manager
+import providers
 
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.environ.get("PARADOKS_DB", str(ROOT / "data.sqlite3")))
@@ -53,6 +54,7 @@ def init():
             c.executemany("INSERT INTO agents(name,kind,description) VALUES(?,?,?)", AGENTS)
             c.execute("INSERT INTO metadata VALUES('initialized')")
         manager.init(c)
+        providers.init(c)
         c.execute("UPDATE tasks SET status='error',result='Sunucu yeniden başlatıldı.' WHERE status='running'")
 
 def json_request(url, payload=None, timeout=20):
@@ -66,9 +68,10 @@ def json_request(url, payload=None, timeout=20):
 def wiki(params, lang="tr"):
     return json_request("https://" + lang + ".wikipedia.org/w/api.php?" + urllib.parse.urlencode({"format":"json","formatversion":2,**params}))
 
-def execute(kind, prompt, description=""):
+def execute(kind, prompt, description="", selection=None):
+    pid,chosen=selection or ("local","")
     if kind == "manager":
-        return manager.run(db,execute,MODEL,ROOT,prompt)
+        return manager.run(db,lambda k,p,d="":execute(k,p,d,selection),MODEL or (chosen if providers.active(pid,chosen) else ""),ROOT,prompt,delegate=delegate_agent)
     if kind in manager.CATALOG:
         with db() as c:
             if not manager.allowed(c,kind): raise ValueError("Araç etkin değil.")
@@ -87,17 +90,28 @@ def execute(kind, prompt, description=""):
         data = wiki({"action":"query","prop":"extracts","explaintext":1,"exintro":1,"titles":title,"redirects":1},u.netloc[:2])
         page = data.get("query",{}).get("pages",[{}])[0]
         return page.get("title",title)+"\n"+prompt+"\n\n"+(page.get("extract") or "İçerik bulunamadı.")[:12000]
-    if kind == "coordination" and not MODEL:
+    if kind == "coordination" and not MODEL and pid=="local":
         return "Görev: "+prompt+"\n\n1. Hedefi ve teslim ölçütünü belirle.\n2. Araştırma ajanına konu başlığını gönder.\n3. Kaynak sonuçlarını incele.\n4. Gerekirse yazılım ajanından taslak iste.\n5. Sonuçları insan onayına sun.\n\nBu yerleşik plan şablonudur; diğer ajanları otomatik çalıştırmaz."
-    if not MODEL:
-        raise ValueError("Model bağlı değil. Sunucuda OLLAMA_MODEL ayarlanmalı.")
     system = "You are a helpful personal productivity assistant. Provide only text drafts for legitimate tasks. Do not claim to have executed any tool, command, or external action. Refuse harmful or unauthorized activity. Respond in Turkish unless asked otherwise."
-    data = json_request("http://127.0.0.1:11434/api/chat",{"model":MODEL,"stream":False,"messages":[{"role":"system","content":system},{"role":"user","content":("Ajan açıklaması: "+description+"\nGörev: "+prompt) if description else prompt}],"options":{"num_ctx":2048,"num_predict":512}},timeout=120)
-    return data["message"]["content"][:30000]
+    messages=[{"role":"system","content":system},{"role":"user","content":("Ajan açıklaması: "+description+"\nGörev: "+prompt) if description else prompt}]
+    notice=""
+    if pid!="local":
+        try:
+            return "["+providers.CATALOG[pid][0]+" · "+chosen+"]\n"+providers.chat(pid,chosen,messages)
+        except providers.ProviderError as e:
+            if e.status not in (402,429,503) or not MODEL: raise
+            notice="[Ücretsiz API kotası/erişimi doldu; yerel Ollama kullanıldı.]\n"
+    if not MODEL: raise ValueError("Yerel model bağlı değil.")
+    data = json_request("http://127.0.0.1:11434/api/chat",{"model":MODEL,"stream":False,"messages":messages,"options":{"num_ctx":2048,"num_predict":512}},timeout=120)
+    return notice+data["message"]["content"][:30000]
 
-def run_task(task_id, kind, prompt, description=""):
+def delegate_agent(kind,prompt,description,agent_id):
+    with db() as c: selection=providers.assignment(c,agent_id)
+    return execute(kind,prompt,description,selection)
+
+def run_task(task_id, kind, prompt, description="", selection=None):
     try:
-        result, status = execute(kind,prompt,description), "done"
+        result, status = execute(kind,prompt,description,selection), "done"
     except Exception as e:
         result, status = ("İşlem tamamlanamadı: "+str(e))[:600], "error"
     with db() as c:
@@ -167,7 +181,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.auth(): return
         if path=="/api/state":
             with db() as c:
-                return self.respond(200,{"agents":[dict(x) for x in c.execute("SELECT * FROM agents ORDER BY id")],"tasks":[dict(x) for x in c.execute("SELECT * FROM tasks ORDER BY id DESC LIMIT 100")],"model":MODEL or None,"manager":manager.status(c)})
+                return self.respond(200,{"agents":[dict(x) for x in c.execute("SELECT * FROM agents ORDER BY id")],"tasks":[dict(x) for x in c.execute("SELECT * FROM tasks ORDER BY id DESC LIMIT 100")],"model":MODEL or None,"manager":manager.status(c),"providers":providers.status(),"assignments":[dict(x) for x in c.execute("SELECT * FROM ai_assignments")]})
         self.respond(404,{"error":"Bulunamadı."})
     def do_POST(self):
         if urllib.parse.urlsplit(self.path).path=="/login": return self.login()
@@ -179,9 +193,24 @@ class Handler(BaseHTTPRequestHandler):
             size=int(self.headers.get("Content-Length","0"))
             if not 0<size<=20000: raise ValueError("İstek boyutu geçersiz.")
             body=json.loads(self.rfile.read(size))
+            if not isinstance(body,dict): raise ValueError("İstek geçersiz.")
             path=urllib.parse.urlsplit(self.path).path
+            if path=="/api/providers/models":
+                pid=body["provider"]
+                if pid not in providers.CATALOG: raise ValueError("Bilinmeyen sağlayıcı.")
+                rows=providers.models(pid,refresh=True)
+                return self.respond(200,{"models":[{"id":r["id"],"free":pid=="openrouter" and providers.zero_model(r)} for r in rows]})
             with db() as c:
-                if path=="/api/agents":
+                if path=="/api/providers/save":
+                    providers.save(body["provider"],body.get("key",""),body.get("endpoint",""))
+                elif path=="/api/providers/remove":
+                    providers.remove(body["provider"])
+                    c.execute("DELETE FROM ai_assignments WHERE provider=?",(body["provider"],))
+                elif path=="/api/providers/free":
+                    providers.select_free(body["provider"],body["model"],body.get("confirmed",False))
+                elif path=="/api/providers/assign":
+                    providers.assign(c,int(body["agent"]),body["provider"],body.get("model",""))
+                elif path=="/api/agents":
                     name=str(body.get("name","")).strip(); kind=body.get("kind"); desc=str(body.get("description","")).strip()
                     if not name or len(name)>60 or not manager.allowed(c,kind) or len(desc)>500: raise ValueError("Ajan bilgileri geçersiz.")
                     if body.get("id"):
@@ -190,6 +219,7 @@ class Handler(BaseHTTPRequestHandler):
                         c.execute("INSERT INTO agents(name,kind,description) VALUES(?,?,?)",(name,kind,desc))
                 elif path=="/api/agents/delete":
                     c.execute("DELETE FROM agents WHERE id=? AND kind!='manager'",(int(body["id"]),))
+                    c.execute("DELETE FROM ai_assignments WHERE agent_id NOT IN (SELECT id FROM agents)")
                 elif path=="/api/manager/tool":
                     manager.acquire(c,body["kind"])
                 elif path=="/api/manager/rollback":
@@ -207,8 +237,9 @@ class Handler(BaseHTTPRequestHandler):
                     c.execute("BEGIN IMMEDIATE")
                     if c.execute("SELECT COUNT(*) FROM tasks WHERE status='running'").fetchone()[0]>=2: raise ValueError("İki görev zaten çalışıyor.")
                     task_id=c.execute("INSERT INTO tasks(agent,prompt,status,result,created) VALUES(?,?,'running','',?)",(agent["name"],prompt,int(time.time()))).lastrowid
+                    selection=providers.assignment(c,agent["id"])
                     c.commit()
-                    threading.Thread(target=run_task,args=(task_id,agent["kind"],prompt,agent["description"]),daemon=True).start()
+                    threading.Thread(target=run_task,args=(task_id,agent["kind"],prompt,agent["description"],selection),daemon=True).start()
                 else: return self.respond(404,{"error":"Bulunamadı."})
             self.respond(200,{"ok":True})
         except (ValueError,TypeError,KeyError,sqlite3.Error) as e:
