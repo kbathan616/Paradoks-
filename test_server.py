@@ -2,11 +2,15 @@ import base64, json, tempfile, threading, time, unittest, urllib.request, urllib
 from pathlib import Path
 from unittest.mock import patch
 import server
+import providers
 
 class TestApp(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp=tempfile.TemporaryDirectory()
+        cls.vault_patch=patch.dict("os.environ",{"PARADOKS_PROVIDER_VAULT":str(Path(cls.tmp.name)/"providers.json")})
+        cls.vault_patch.start()
+        providers.CACHE.clear()
         server.DB=Path(cls.tmp.name)/"test.db"
         server.PASSWORD="test-password-only"
         server.MODEL=""
@@ -19,6 +23,8 @@ class TestApp(unittest.TestCase):
     def tearDownClass(cls):
         cls.http.shutdown()
         cls.http.server_close()
+        cls.vault_patch.stop()
+        providers.CACHE.clear()
         cls.tmp.cleanup()
 
     def request(self,path,data=None,auth=True,headers=None):
@@ -110,6 +116,74 @@ class TestApp(unittest.TestCase):
     def test_manager_reject_untrusted_tool(self):
         with self.assertRaises(urllib.error.HTTPError):
             self.request("/api/manager/tool",{"kind":"arbitrary-shell"})
+
+    def test_provider_secret_and_paid_lock(self):
+        secret="test-key-not-real"
+        self.request("/api/providers/save",{"provider":"openai","key":secret})
+        state=self.request("/api/state")
+        self.assertEqual(len(state["providers"]),16)
+        self.assertNotIn(secret,json.dumps(state))
+        self.assertEqual(providers.vault_path().stat().st_mode & 0o777,0o600)
+        with patch.object(providers,"_request") as remote:
+            with self.assertRaises(urllib.error.HTTPError):
+                self.request("/api/providers/free",{"provider":"openai","model":"gpt-test","confirmed":True})
+            with self.assertRaises(providers.ProviderError):
+                providers.chat("openai","gpt-test",[])
+            remote.assert_not_called()
+        self.request("/api/providers/remove",{"provider":"openai"})
+
+    def test_provider_free_catalog_assignment(self):
+        self.request("/api/providers/save",{"provider":"openrouter","key":"test-key"})
+        entries={"data":[{"id":"vendor/test:free","pricing":{"prompt":"0","completion":"0","request":"0"}},{"id":"vendor/paid:free","pricing":{"prompt":"0.01","completion":"0"}},{"id":"vendor/paid"}]}
+        def remote(pid,cfg,route,payload=None):
+            if route=="/models": return entries
+            self.assertEqual(payload["model"],"vendor/test:free")
+            self.assertEqual(payload["provider"]["max_price"],{"prompt":0,"completion":0})
+            self.assertEqual(payload["max_tokens"],512)
+            return {"choices":[{"message":{"content":"Mock ücretsiz yanıt"}}]}
+        with patch.object(providers,"_request",side_effect=remote):
+            models=self.request("/api/providers/models",{"provider":"openrouter"})["models"]
+            self.assertEqual([m["id"] for m in models if m["free"]],["vendor/test:free"])
+            with self.assertRaises(urllib.error.HTTPError):
+                self.request("/api/providers/free",{"provider":"openrouter","model":"vendor/paid:free"})
+            self.request("/api/providers/free",{"provider":"openrouter","model":"vendor/test:free"})
+            aid=next(a["id"] for a in self.request("/api/state")["agents"] if a["kind"]=="code")
+            self.request("/api/providers/assign",{"agent":aid,"provider":"openrouter","model":"vendor/test:free"})
+            self.request("/api/tasks",{"agent":aid,"prompt":"Merhaba"})
+            for _ in range(100):
+                t=self.request("/api/state")["tasks"][0]
+                if t["status"]!="running": break
+                time.sleep(.03)
+            self.assertEqual(t["status"],"done")
+            self.assertIn("Mock ücretsiz yanıt",t["result"])
+        self.request("/api/providers/remove",{"provider":"openrouter"})
+        self.assertFalse(self.request("/api/state")["assignments"])
+
+    def test_provider_quota_fallback(self):
+        with patch.object(providers,"chat",side_effect=providers.ProviderError("quota",429)),patch.object(server,"MODEL","local-test"),patch.object(server,"json_request",return_value={"message":{"content":"Yerel yanıt"}}) as local:
+            result=server.execute("code","test",selection=("openrouter","test:free"))
+            self.assertIn("Yerel yanıt",result);local.assert_called_once()
+        with patch.object(providers,"chat",side_effect=providers.ProviderError("paid lock")),patch.object(server,"json_request") as local:
+            with self.assertRaises(providers.ProviderError):server.execute("code","test",selection=("openrouter","test:free"))
+            local.assert_not_called()
+
+    def test_provider_account_confirmation_and_custom(self):
+        self.request("/api/providers/save",{"provider":"groq","key":"test-key"})
+        with self.assertRaises(urllib.error.HTTPError):
+            self.request("/api/providers/free",{"provider":"groq","model":"test","confirmed":False})
+        self.request("/api/providers/free",{"provider":"groq","model":"test","confirmed":True})
+        self.request("/api/providers/remove",{"provider":"groq"})
+        with patch.dict("os.environ",{"PARADOKS_CUSTOM_API_HOSTS":"api.example.com"}):
+            with self.assertRaises(providers.ProviderError): providers.save("custom","test-key","http://api.example.com/v1")
+            with self.assertRaises(providers.ProviderError): providers.save("custom","test-key","https://127.0.0.1/v1")
+            with self.assertRaises(providers.ProviderError): providers.save("custom","test-key","https://api.example.com@evil.example/v1")
+            providers.save("custom","test-key","https://api.example.com/v1")
+            providers.remove("custom")
+
+    def test_provider_invalid_auth(self):
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.request("/api/providers/save",{"provider":"groq","key":"test-key"},auth=False)
+        self.assertEqual(e.exception.code,401)
 
     def test_cross_site(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
