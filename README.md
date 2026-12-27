@@ -31,3 +31,17 @@ Codespaces geliştirme/test için önerilir, 7/24 ücretsiz servis değildir. Re
 
 ## Güvenlik
 Web paneli güvenli oturum çereziyle giriş yapar. API istemcileri için HTTP Basic kimlik doğrulaması yalnızca özel HTTPS bağlantısı üzerinden kullanılmalıdır. Uygulama anahtarları ve veriler depoya yazılmaz. Sadece tanımlı araçlar çalıştırılır; genel kabuk, dış hesaplara giriş, otonom eylem veya ağ taraması yoktur. Test edilmiş kapsam dışında üretim kullanımı önerilmez.
+
+## Yönetici ajan (v2)
+
+Mevcut beş ajana ek olarak altıncı Yönetici otomatik oluşturulur. Sohbet için yerel Ollama kullanır; önceki sohbetin kısa bir kısmı bağlama eklenir. Panelin yönetici bölümünden komutlar hazırlanabilir:
+- `/otomatik hedef`: hedefin türüne göre uygun yeteneği seçer ve görevi devreder.
+- `/gorev research | konu`: kayıtlı ajana işi devreder; eksikse ilgili izinli türde ajan oluşturur. Alt görevin sonucu ayrıca izlenir.
+- `/ajan Ad | research | açıklama`: yeni ajan oluşturur.
+- `/test`: mevcut güvenilir testleri ayrı geçici veri dizininde çalıştırır.
+- `/gelistir hedef`: testleri çalıştırır ve modelden kod iyileştirme taslağı ister; rastgele üretilmiş kodu çalıştırmaz veya yayımlamaz.
+- `/denetim`: görev durumlarını hafızaya kaydeder. İsteğe bağlı 30 dakikalık denetim varsayılan kapalıdır, sunucu açıkken işler.
+- Yerel doğrulanmış metin ve JSON araçları panelden etkinleştirilebilir. Yönetici tarafından oluşturulan ajan veya etkinleştirilen araç geri alınabilir (sonradan düzenlenen ajan korunur).
+- Hafıza ve değişiklikler SQLite'ta kalır. Gemini/GPT ve diğer sağlayıcılar için bağlantı planı gösterilir; henüz harici API sağlayıcısı bağlı değildir. ChatGPT Plus API kredisi sağlamaz.
+
+OpenHands güçlü bir model ve ayrı çalışma ortamı gerektiren bir geliştirme altyapısıdır. LangGraph durum/iş akışı yönetimi sunar. Bu sürüm mevcut küçük model ve Codespaces kotasına uygun olarak Python/SQLite ile sınırlı durum makinesi kullanır; iki paket de kurulmamıştır. Model tarafından önerilen dış araçlar ve kodlar gözden geçirilmeden yüklenmez. Denetim bir model eğitimi veya sınırsız kendini güncelleme mekanizması değildir.
