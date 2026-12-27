@@ -1,12 +1,32 @@
 """PARADOKS: personal, authenticated agent workspace. Python standard library only."""
 import base64, hmac, html, json, os, platform, re, secrets, sqlite3, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.cookies import SimpleCookie
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.environ.get("PARADOKS_DB", str(ROOT / "data.sqlite3")))
 PASSWORD = os.environ.get("PARADOKS_PASSWORD") or secrets.token_urlsafe(24)
 MODEL = os.environ.get("OLLAMA_MODEL", "").strip()
+SESSION_KEY = secrets.token_bytes(32)
+SESSION_TTL = 12 * 3600
+LOGIN_LOCK = threading.Lock()
+LOGIN_ATTEMPTS = []
+LOGIN_PAGE = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PARADOKS AI | Giriş</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0a101c;color:#f0f4ff;font:16px/1.5 system-ui,sans-serif}main{width:min(100%,420px);background:#131d2c;border:1px solid #27364a;border-radius:18px;padding:26px}h1{font-size:26px;margin:0 0 24px;letter-spacing:.04em}h1 span{color:#85f0c8}label{display:block;margin-top:14px;color:#c9d6e8}input,button{display:block;width:100%;font:inherit;border:1px solid #27364a;border-radius:10px;padding:13px;margin-top:7px}input{color:#f0f4ff;background:#0e1725}button{margin-top:22px;background:#85f0c8;color:#09251c;font-weight:750;cursor:pointer}p{color:#ff9c9c;margin:12px 0 0}
+</style></head><body><main><h1>PARADOKS <span>AI</span></h1><form method="post" action="/login"><label for="username">Kullanıcı adı</label><input id="username" name="username" value="admin" autocomplete="username" required><label for="password">Şifre</label><input id="password" name="password" type="password" autocomplete="current-password" required><button type="submit">Giriş yap</button></form><p role="status">__ERROR__</p></main></body></html>"""
+def session_token():
+    payload = str(int(time.time()) + SESSION_TTL) + "." + secrets.token_urlsafe(16)
+    return payload + "." + hmac.new(SESSION_KEY,payload.encode(),"sha256").hexdigest()
+
+def valid_session(value):
+    try:
+        expires, nonce, signature = value.split(".")
+        payload = expires + "." + nonce
+        expected = hmac.new(SESSION_KEY,payload.encode(),"sha256").hexdigest()
+        return int(expires) >= time.time() and hmac.compare_digest(signature,expected)
+    except (ValueError,TypeError):
+        return False
 AGENTS = [
     ("Araştırma", "research", "Wikipedia'da açık bilgi ara."),
     ("Tarayıcı", "browser", "Kamuya açık Wikipedia sayfasını oku."),
@@ -76,7 +96,7 @@ def run_task(task_id, kind, prompt, description=""):
         c.execute("UPDATE tasks SET status=?, result=? WHERE id=?",(status,result,task_id))
 
 class Handler(BaseHTTPRequestHandler):
-    def respond(self, status, body, content_type="application/json"):
+    def respond(self, status, body, content_type="application/json", headers=None):
         if not isinstance(body,bytes):
             body=json.dumps(body,ensure_ascii=False).encode()
         self.send_response(status)
@@ -87,27 +107,62 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options","DENY")
         self.send_header("Referrer-Policy","no-referrer")
         self.send_header("Content-Security-Policy","default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-        if status==401:
-            self.send_header("WWW-Authenticate",'Basic realm="PARADOKS", charset="UTF-8"')
+        for key,value in (headers or {}).items():
+            self.send_header(key,value)
         self.end_headers()
         self.wfile.write(body)
-    def auth(self):
+    def authenticated(self):
+        try:
+            cookies=SimpleCookie(self.headers.get("Cookie",""))
+            if "__Host-paradoks" in cookies and valid_session(cookies["__Host-paradoks"].value):
+                return True
+        except Exception:
+            pass
         try:
             scheme, value=self.headers.get("Authorization","").split()
-            valid=scheme.lower()=="basic" and hmac.compare_digest(base64.b64decode(value,validate=True),("admin:"+PASSWORD).encode())
+            return scheme.lower()=="basic" and hmac.compare_digest(base64.b64decode(value,validate=True),("admin:"+PASSWORD).encode())
         except Exception:
-            valid=False
+            return False
+    def auth(self):
+        valid=self.authenticated()
         if not valid: self.respond(401,{"error":"Giriş gerekli."})
         return valid
+    def login_page(self,error="",status=200):
+        self.respond(status,LOGIN_PAGE.replace("__ERROR__",html.escape(error)).encode(),"text/html; charset=utf-8")
+    def login(self):
+        if self.headers.get("Sec-Fetch-Site") not in (None,"same-origin","none") or self.headers.get("Content-Type","").split(";")[0]!="application/x-www-form-urlencoded":
+            return self.login_page("İstek reddedildi.",403)
+        try:
+            count=int(self.headers.get("Content-Length","0"))
+            if not 0<count<=4096: raise ValueError()
+            values=urllib.parse.parse_qs(self.rfile.read(count).decode())
+            username=values.get("username",[""])[0]
+            password=values.get("password",[""])[0]
+        except (ValueError,UnicodeError):
+            return self.login_page("Geçersiz giriş.",400)
+        with LOGIN_LOCK:
+            now=time.monotonic()
+            LOGIN_ATTEMPTS[:]=[t for t in LOGIN_ATTEMPTS if now-t<60]
+            if len(LOGIN_ATTEMPTS)>=10:
+                return self.login_page("Çok fazla deneme. Bir dakika bekle.",429)
+            if not (hmac.compare_digest(username.encode(),b"admin") and hmac.compare_digest(password.encode(),PASSWORD.encode())):
+                LOGIN_ATTEMPTS.append(now)
+                return self.login_page("Kullanıcı adı veya şifre yanlış.",401)
+            LOGIN_ATTEMPTS.clear()
+        cookie="__Host-paradoks="+session_token()+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age="+str(SESSION_TTL)
+        self.respond(303,b"","text/plain",{"Location":"/","Set-Cookie":cookie})
     def do_GET(self):
-        if not self.auth(): return
         path=urllib.parse.urlsplit(self.path).path
-        if path=="/": return self.respond(200,(ROOT/"index.html").read_bytes(),"text/html; charset=utf-8")
+        if path=="/":
+            if not self.authenticated(): return self.login_page()
+            return self.respond(200,(ROOT/"index.html").read_bytes(),"text/html; charset=utf-8")
+        if not self.auth(): return
         if path=="/api/state":
             with db() as c:
                 return self.respond(200,{"agents":[dict(x) for x in c.execute("SELECT * FROM agents ORDER BY id")],"tasks":[dict(x) for x in c.execute("SELECT * FROM tasks ORDER BY id DESC LIMIT 100")],"model":MODEL or None})
         self.respond(404,{"error":"Bulunamadı."})
     def do_POST(self):
+        if urllib.parse.urlsplit(self.path).path=="/login": return self.login()
         if not self.auth(): return
         # JSON-only same-origin requests; no cross-origin CORS support.
         if self.headers.get("Sec-Fetch-Site") not in (None,"same-origin","none") or self.headers.get("Content-Type","").split(";")[0]!="application/json":
