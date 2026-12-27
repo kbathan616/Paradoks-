@@ -1,4 +1,4 @@
-import base64, json, tempfile, threading, time, unittest, urllib.request, urllib.error
+import base64, json, tempfile, threading, time, unittest, urllib.request, urllib.error, urllib.parse
 from pathlib import Path
 from unittest.mock import patch
 import server
@@ -36,6 +36,29 @@ class TestApp(unittest.TestCase):
 
     def test_ui(self):
         self.assertIn(b"PARADOKS",self.request("/"))
+
+    def test_form_login(self):
+        self.assertIn(b'action="/login"', self.request("/",auth=False))
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self,*args,**kwargs): return None
+        opener=urllib.request.build_opener(NoRedirect)
+        def login(password):
+            req=urllib.request.Request(self.base+"/login",data=urllib.parse.urlencode({"username":"admin","password":password}).encode(),headers={"Content-Type":"application/x-www-form-urlencoded"})
+            return opener.open(req,timeout=3)
+        with self.assertRaises(urllib.error.HTTPError) as bad:
+            login("wrong")
+        self.assertEqual(bad.exception.code,401)
+        self.assertIsNone(bad.exception.headers.get("WWW-Authenticate"))
+        with self.assertRaises(urllib.error.HTTPError) as good:
+            login(server.PASSWORD)
+        self.assertEqual(good.exception.code,303)
+        raw=good.exception.headers["Set-Cookie"]
+        self.assertIn("HttpOnly",raw)
+        self.assertIn("Secure",raw)
+        cookie=raw.split(";",1)[0]
+        self.assertIn("agents",self.request("/api/state",auth=False,headers={"Cookie":cookie}))
+        with self.assertRaises(urllib.error.HTTPError):
+            self.request("/api/state",auth=False,headers={"Cookie":cookie+"x"})
 
     def test_agents_and_tasks(self):
         state=self.request("/api/state")
