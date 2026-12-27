@@ -78,6 +78,7 @@ def rollback(c, change_id):
         if not a or any(a[k]!=p[k] for k in ("name","kind","description")):
             raise ValueError("Ajan daha sonra değişmiş; geri alma iptal edildi.")
         c.execute("DELETE FROM agents WHERE id=?",(p["id"],))
+        if c.execute("SELECT 1 FROM sqlite_master WHERE name='ai_assignments'").fetchone(): c.execute("DELETE FROM ai_assignments WHERE agent_id=?",(p["id"],))
     elif row["kind"]=="tool":
         if c.execute("SELECT 1 FROM agents WHERE kind=?",(p["kind"],)).fetchone():
             raise ValueError("Önce bu aracı kullanan ajanları kaldır.")
@@ -108,7 +109,7 @@ def audit(c):
     remember(c,"denetim",report)
     return report
 
-def run(db, execute, model, root, prompt):
+def run(db, execute, model, root, prompt, delegate=None):
     prompt=prompt.strip()
     if prompt.startswith("/otomatik "):
         goal=prompt[10:].strip()
@@ -119,7 +120,7 @@ def run(db, execute, model, root, prompt):
         elif any(word in lower for word in ("sunucu","ortam bilgisi","sistem durumu")): kind="terminal"
         elif any(word in lower for word in ("araştır","wikipedia","bilgi bul")): kind="research"
         else: kind="coordination"
-        result=run(db,execute,model,root,"/gorev "+kind+" | "+goal)
+        result=run(db,execute,model,root,"/gorev "+kind+" | "+goal,delegate=delegate)
         return "Otomatik seçilen yetenek: "+kind+"\n"+result
     if prompt=="/test":
         result=tests(root)
@@ -147,7 +148,7 @@ def run(db, execute, model, root, prompt):
                 row=c.execute("SELECT * FROM agents WHERE id=?",(i,)).fetchone()
             child=c.execute("INSERT INTO tasks(agent,prompt,status,result,created) VALUES(?,?,'running','',?)",(row["name"],goal,int(time.time()))).lastrowid
         try:
-            result=use_tool(kind,goal) if kind in CATALOG else execute(kind,goal,row["description"])
+            result=use_tool(kind,goal) if kind in CATALOG else (delegate(kind,goal,row["description"],row["id"]) if delegate else execute(kind,goal,row["description"]))
             state="done"
         except Exception as e:
             result=str(e)[:600];state="error"
