@@ -62,7 +62,7 @@ class TestApp(unittest.TestCase):
 
     def test_agents_and_tasks(self):
         state=self.request("/api/state")
-        self.assertEqual(len(state["agents"]),5)
+        self.assertEqual(len(state["agents"]),6)
         self.request("/api/agents",{"name":"Test","kind":"terminal","description":"diagnostic"})
         agent=next(x for x in self.request("/api/state")["agents"] if x["name"]=="Test")
         self.request("/api/agents",{"id":agent["id"],"name":"Updated","kind":"terminal","description":"test"})
@@ -75,7 +75,41 @@ class TestApp(unittest.TestCase):
         self.assertEqual(t["agent"],"Updated")
         self.assertIn("SQLite",t["result"])
         self.request("/api/agents/delete",{"id":agent["id"]})
-        self.assertEqual(len(self.request("/api/state")["agents"]),5)
+        self.assertEqual(len(self.request("/api/state")["agents"]),6)
+
+    def test_manager_flow(self):
+        state=self.request("/api/state")
+        mgr=next(a for a in state["agents"] if a["kind"]=="manager")
+        self.request("/api/manager/note",{"note":"Kalıcı not"})
+        self.request("/api/manager/tool",{"kind":"text"})
+        self.request("/api/tasks",{"agent":mgr["id"],"prompt":"/ajan Metin ajanı | text | test"})
+        for _ in range(100):
+            t=self.request("/api/state")["tasks"][0]
+            if t["status"]!="running": break
+            time.sleep(.03)
+        self.assertEqual(t["status"],"done")
+        self.request("/api/tasks",{"agent":mgr["id"],"prompt":"/gorev text | bir iki"})
+        for _ in range(100):
+            state=self.request("/api/state")
+            if not any(x["status"]=="running" for x in state["tasks"]): break
+            time.sleep(.03)
+        self.assertTrue(any("Kelime: 2" in t["result"] for t in state["tasks"]))
+        self.assertTrue(any(x["content"]=="Kalıcı not" for x in state["manager"]["memory"]))
+        self.request("/api/manager/rollback",{"id":state["manager"]["changes"][0]["id"]})
+        state=self.request("/api/state")
+        self.assertFalse(any(a["name"]=="Metin ajanı" for a in state["agents"]))
+        self.request("/api/manager/rollback",{"id":state["manager"]["changes"][1]["id"]})
+        self.assertFalse(next(t for t in self.request("/api/state")["manager"]["tools"] if t["kind"]=="text")["active"])
+
+    def test_manager_chat(self):
+        import manager
+        with patch.object(server,"execute",return_value="Merhaba!"):
+            self.assertEqual(manager.run(server.db,server.execute,"test",server.ROOT,"Merhaba"),"Merhaba!")
+        self.assertIn("Merhaba!",self.request("/api/state")["manager"]["memory"][0]["content"])
+
+    def test_manager_reject_untrusted_tool(self):
+        with self.assertRaises(urllib.error.HTTPError):
+            self.request("/api/manager/tool",{"kind":"arbitrary-shell"})
 
     def test_cross_site(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
