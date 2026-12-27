@@ -30,4 +30,4 @@ Codespaces geliştirme/test için önerilir, 7/24 ücretsiz servis değildir. Re
 `python -m unittest -v`
 
 ## Güvenlik
-HTTP Basic kimlik doğrulaması özel HTTPS bağlantısı üzerinden kullanılmalıdır. Uygulama anahtarları ve veriler depoya yazılmaz. Sadece tanımlı araçlar çalıştırılır; genel kabuk, dış hesaplara giriş, otonom eylem veya ağ taraması yoktur. Test edilmiş kapsam dışında üretim kullanımı önerilmez.
+Web paneli güvenli oturum çereziyle giriş yapar. API istemcileri için HTTP Basic kimlik doğrulaması yalnızca özel HTTPS bağlantısı üzerinden kullanılmalıdır. Uygulama anahtarları ve veriler depoya yazılmaz. Sadece tanımlı araçlar çalıştırılır; genel kabuk, dış hesaplara giriş, otonom eylem veya ağ taraması yoktur. Test edilmiş kapsam dışında üretim kullanımı önerilmez.
