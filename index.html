@@ -5,7 +5,18 @@
 </style></head>
 <body><main><header><div><h1>PARADOKS<span class="brand"> / AI</span></h1><p class="muted">Kişisel ajan merkezi</p></div><small id="model">Bağlantı kontrol ediliyor</small></header>
 <div class="stats"><div class="stat"><strong id="agentCount">–</strong><span>Ajanlar</span></div><div class="stat"><strong id="running">–</strong><span>Çalışan görev</span></div><div class="stat"><strong id="done">–</strong><span>Tamamlanan</span></div></div>
-<section class="panel" style="margin-bottom:18px"><div class="row"><h2>Yönetici · sohbet ve geliştirme</h2><small>Yerel model</small></div>
+<section class="panel" style="margin-bottom:18px" id="aiPanel"><div class="row"><h2>AI bağlantıları</h2><small id="providerCount">0 bağlı</small></div>
+<p class="hint">Ücretsiz kullanım öncelikli. Anahtarlar yalnızca özel sunucuda saklanır. Ücretli modeller kilitlidir; kota dolarsa yerel Ollama kullanılır.</p>
+<details open><summary>API sağlayıcısı</summary><form id="providerForm"><label for="providerSelect">Sağlayıcı</label><select id="providerSelect"></select><p id="providerInfo" class="hint"></p><a id="providerLink" target="_blank" rel="noopener noreferrer">API anahtarı al</a>
+<div id="customField" hidden><label for="customEndpoint">HTTPS API adresi</label><input id="customEndpoint" type="url" placeholder="https://api.example.com/v1"><small>Alan adı sunucu tarafından önceden izinli olmalıdır.</small></div>
+<label for="apiKey">API anahtarı (gizli)</label><input id="apiKey" type="password" autocomplete="new-password" maxlength="4096" placeholder="Anahtarı buraya yapıştır"><button class="primary full" type="submit">Anahtarı kaydet</button></form>
+<div class="actions" style="margin-top:10px"><button id="listModels">Modelleri listele</button><button id="removeProvider">Bağlantıyı kaldır</button></div>
+<form id="freeForm"><label for="freeModel">Ücretsiz model kimliği</label><input id="freeModel" list="modelOptions" maxlength="200" placeholder="Model listesinden seç" required><datalist id="modelOptions"></datalist>
+<label id="confirmFreeLabel"><input type="checkbox" id="confirmFree" style="display:inline;width:auto"> Bu modelin ücretsiz olduğunu ve sağlayıcı hesabımda ücretli kullanımın kapalı olduğunu doğruladım.</label>
+<p class="hint" id="freeInfo"></p><button type="submit" class="full">Ücretsiz modeli etkinleştir</button></form><div id="modelResults" style="max-height:230px;overflow:auto"></div></details>
+<details open><summary>Ajanlara model ata</summary><form id="assignForm"><label for="assignAgent">Ajan</label><select id="assignAgent"></select><label for="assignModel">Model</label><select id="assignModel"></select><p class="hint">Harici model seçildiğinde bu ajanın görev metni ve yönetici sohbetinin ilgili hafızası seçilen sağlayıcıya gönderilir. API anahtarları gönderilen metne eklenmez. Araştırma, tarayıcı ve araç ajanları mevcut yerel işlevlerini kullanır.</p><button type="submit" class="full">Modeli ata</button></form><div id="assignmentList"></div></details>
+<p id="providerNotice" role="status" class="hint"></p></section>
+<section class="panel" style="margin-bottom:18px"><div class="row"><h2>Yönetici · sohbet ve geliştirme</h2><small>Yerel / seçilen AI</small></div>
 <p class="hint">Sohbet yaz veya bir işlem seç. Sonuçlar görev geçmişinde; hafıza ve değişiklikler aşağıda.</p>
 <div class="actions"><button data-command="">Sohbet et</button><button data-command="/otomatik ">Otomatik görev</button><button data-command="/gorev research | ">Görev dağıt</button><button data-command="/ajan Yeni ajan | research | ">Ajan oluştur</button><button data-command="/gelistir ">Geliştirme öner</button><button data-command="/test">Test et</button><button data-command="/denetim">Denetle</button></div>
 <p class="hint">Yetenekler: research, browser, code, terminal, coordination; etkinleştirilirse text, json.</p>
@@ -27,7 +38,7 @@ function hint(){const a=state.agents.find(x=>String(x.id)===$('agentSelect').val
 function editor(a={}){$('agentId').value=a.id||'';$('name').value=a.name||'';$('kind').value=a.kind||'research';$('description').value=a.description||'';$('editTitle').textContent=a.id?'Ajanı düzenle':'Ajan ekle';$('editError').textContent='';$('editor').showModal()}
 function render(){const selected=$('agentSelect').value;$('agentCount').textContent=state.agents.length;$('running').textContent=state.tasks.filter(t=>t.status==='running').length;$('done').textContent=state.tasks.filter(t=>t.status==='done').length;$('model').textContent=state.model?'Ollama: '+state.model:'Model bağlı değil';$('agents').replaceChildren();$('agentSelect').replaceChildren();
 for(const a of state.agents){const card=el('article',undefined,'agent'), icon=el('div',labels[a.kind].slice(0,2).toUpperCase(),'icon'),info=el('div',undefined,'info');info.append(el('h3',a.name),el('small',labels[a.kind]),el('p',a.description,'hint'));const buttons=el('div',undefined,'actions');const edit=el('button','Düzenle'),del=el('button','Sil');edit.onclick=()=>editor(a);del.onclick=async()=>{if(confirm(a.name+' silinsin mi?'))try{await api('/api/agents/delete',{id:a.id});await refresh()}catch(e){$('notice').textContent=e.message}};if(a.kind!=='manager')buttons.append(edit,del);info.append(buttons);card.append(icon,info);$('agents').append(card);const option=el('option',a.name);option.value=a.id;$('agentSelect').append(option)}
-renderManager();if(state.agents.some(a=>String(a.id)===selected))$('agentSelect').value=selected;hint();$('tasks').replaceChildren();if(!state.tasks.length)$('tasks').append(el('p','Henüz görev yok.','muted'));
+renderManager();renderProviders();if(state.agents.some(a=>String(a.id)===selected))$('agentSelect').value=selected;hint();$('tasks').replaceChildren();if(!state.tasks.length)$('tasks').append(el('p','Henüz görev yok.','muted'));
 for(const t of state.tasks){const card=el('article',undefined,'task'),head=el('div',undefined,'row'),status=el('span',({running:'Çalışıyor',done:'Tamamlandı',error:'Başarısız'})[t.status],'status '+(t.status==='error'?'error':''));head.append(el('strong',t.agent),status);card.append(head,el('small',new Date(t.created*1000).toLocaleString('tr-TR')),el('p',t.prompt));if(t.result){const details=el('details'),summary=el('summary','Sonucu göster');details.append(summary,el('pre',t.result));card.append(details)}$('tasks').append(card)}}
 function renderManager(){const m=state.manager;if(!m)return;
  $('autoAudit').checked=m.auto;
@@ -42,6 +53,37 @@ async function managerAction(path,data){try{await api(path,data);$('managerNotic
 document.querySelectorAll('[data-command]').forEach(b=>b.onclick=()=>{const a=state.agents.find(x=>x.kind==='manager');if(!a)return;$('agentSelect').value=a.id;hint();$('prompt').value=b.dataset.command;$('prompt').focus();$('taskForm').scrollIntoView({behavior:'smooth',block:'center'})});
 $('autoAudit').onchange=()=>managerAction('/api/manager/auto',{enabled:$('autoAudit').checked});
 $('noteForm').onsubmit=async e=>{e.preventDefault();if(await managerAction('/api/manager/note',{note:$('memoryNote').value}))$('memoryNote').value=''};
+const fillSelect=(node,items)=>{const old=node.value;node.replaceChildren();for(const [value,label] of items){const o=el('option',label);o.value=value;node.append(o)}if(items.some(x=>x[0]===old))node.value=old;};
+function provider(){return (state.providers||[]).find(p=>p.id===$('providerSelect').value)}
+let lastProvider='',lastProviderData='';
+function showProvider(force=false){const p=provider();if(!p)return;const changed=lastProvider!==p.id;
+ const key=JSON.stringify(p);if(!force&&!changed&&key===lastProviderData)return;lastProvider=p.id;lastProviderData=key;
+ $('providerInfo').textContent=(p.configured?'Anahtar kayıtlı':'Anahtar eklenmedi')+(p.free_model?' · Etkin model: '+p.free_model:'');
+ $('providerLink').hidden=!p.url;if(p.url)$('providerLink').href=p.url;else $('providerLink').removeAttribute('href');
+ $('customField').hidden=p.id!=='custom';if(changed){$('apiKey').value='';$('customEndpoint').value=p.id==='custom'?p.endpoint:'';$('freeModel').value=p.free_model||'';$('confirmFree').checked=false;}
+ $('confirmFreeLabel').hidden=p.id==='openrouter'||!p.account_free_available;
+ $('freeInfo').textContent=p.id==='openrouter'?'Yalnızca fiyatı sıfır olan :free modelleri etkinleştirilir.':p.account_free_available?'Sağlayıcı panelinde ücretli harcamanın kapalı olduğunu ve seçtiğin modelin ücretsiz olduğunu kontrol et. Sistem hesap faturasını bağımsız doğrulayamaz.':'Bu sağlayıcı için doğrulanmış ücretsiz çıkarım yok; anahtar ve model listesi kullanılabilir, model çağrısı kapalı.';
+ $('freeForm').querySelector('button').disabled=!p.configured||(p.id!=='openrouter'&&!p.account_free_available);
+ $('listModels').disabled=!p.configured;$('removeProvider').disabled=!p.configured;
+ $('modelOptions').replaceChildren();$('modelResults').replaceChildren();
+ for(const model of p.models||[]){if(p.id!=='openrouter'||model.free){const o=el('option');o.value=model.id;$('modelOptions').append(o)}
+ const row=el('div',undefined,'row');row.append(el('span',model.id,'hint'));const b=el('button',model.free?'Ücretsiz · seç':'Seç');b.disabled=p.id==='openrouter'&&!model.free;b.onclick=()=>{$('freeModel').value=model.id;$('freeModel').focus()};row.append(b);$('modelResults').append(row);}
+}
+function renderProviders(){const ps=state.providers||[];if(!ps.length)return;
+ $('providerCount').textContent=ps.filter(p=>p.configured).length+' / '+ps.length+' bağlı';
+ fillSelect($('providerSelect'),ps.map(p=>[p.id,p.name]));showProvider();
+ fillSelect($('assignAgent'),state.agents.filter(a=>['manager','code','coordination'].includes(a.kind)).map(a=>[String(a.id),a.name]));
+ fillSelect($('assignModel'),[['local','Yerel Ollama · '+(state.model||'bağlı değil')],...ps.filter(p=>p.configured&&p.free_model).map(p=>[p.id+'|'+p.free_model,p.name+' · '+p.free_model])]);
+ $('assignmentList').replaceChildren();for(const a of state.agents.filter(a=>['manager','code','coordination'].includes(a.kind))){const x=(state.assignments||[]).find(v=>v.agent_id===a.id);$('assignmentList').append(el('p',a.name+' → '+(x?x.provider+' / '+x.model:'Yerel Ollama'),'hint'))}
+}
+async function providerAction(path,body,button){if(button)button.disabled=true;try{const r=await api(path,body);$('providerNotice').textContent='İşlem tamamlandı.';await refresh();return r}catch(e){$('providerNotice').textContent=e.message;return null}finally{if(button)button.disabled=false;showProvider(true)}}
+$('providerSelect').onchange=()=>showProvider(true);
+$('providerForm').onsubmit=async e=>{e.preventDefault();const result=await providerAction('/api/providers/save',{provider:$('providerSelect').value,key:$('apiKey').value,endpoint:$('customEndpoint').value},e.submitter);if(result)$('apiKey').value=''};
+$('listModels').onclick=async()=>{const result=await providerAction('/api/providers/models',{provider:$('providerSelect').value},$('listModels'));if(result)$('providerNotice').textContent=result.models.length+' model listelendi.'};
+$('removeProvider').onclick=()=>{if(confirm('Bu bağlantı kaldırılıp bağlı ajanlar yerel modele döndürülsün mü?'))providerAction('/api/providers/remove',{provider:$('providerSelect').value},$('removeProvider'))};
+$('freeForm').onsubmit=e=>{e.preventDefault();providerAction('/api/providers/free',{provider:$('providerSelect').value,model:$('freeModel').value.trim(),confirmed:$('confirmFree').checked},e.submitter)};
+$('assignForm').onsubmit=e=>{e.preventDefault();const [pid,model='']=$('assignModel').value.split('|');providerAction('/api/providers/assign',{agent:$('assignAgent').value,provider:pid,model},e.submitter)};
+
 let snapshot='';async function refresh(){const next=await api('/api/state');const key=JSON.stringify(next);if(key!==snapshot){state=next;snapshot=key;render()}}
 $('new').onclick=()=>editor();$('cancel').onclick=()=>$('editor').close();$('agentSelect').onchange=hint;$('agentForm').onsubmit=async e=>{e.preventDefault();try{await api('/api/agents',{id:$('agentId').value||null,name:$('name').value,kind:$('kind').value,description:$('description').value});$('editor').close();await refresh()}catch(e){$('editError').textContent=e.message}};$('taskForm').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{await api('/api/tasks',{agent:$('agentSelect').value,prompt:$('prompt').value});$('prompt').value='';$('notice').textContent='Görev başlatıldı.';await refresh()}catch(e){$('notice').textContent=e.message}finally{b.disabled=false}};
 refresh().catch(e=>$('notice').textContent=e.message);setInterval(()=>refresh().catch(()=>{}),2500);
